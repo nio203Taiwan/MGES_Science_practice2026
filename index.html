@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>科展發表訓練系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+  </head>
+  <body class="bg-gray-100 p-4 md:p-8 font-sans">
+
+    <!-- ============================================================
+         ★ 老師請看這裡 ★
+         把下方引號內換成您 Apps Script 部署後的網址（.../exec 結尾），
+         存檔後把這個 HTML 檔案發給學生（或放上 GitHub Pages）即可。
+         若保持空白，網頁會出現輸入框讓您現場貼上（會記住）。
+         ============================================================ -->
+    <script>
+      const API_URL_PRESET = '';
+    </script>
+
+    <div class="max-w-4xl mx-auto bg-white p-5 md:p-8 rounded-lg shadow-md">
+
+      <h1 class="text-2xl md:text-3xl font-bold text-center text-blue-600 mb-6">🔬 科展發表訓練系統</h1>
+
+      <!-- API 網址設定區（未設定時顯示） -->
+      <div id="apiSetup" class="hidden bg-yellow-50 border border-yellow-300 p-4 rounded-md mb-6">
+        <p class="font-bold text-yellow-800 mb-2">⚙️ 第一次使用：請貼上系統網址</p>
+        <p class="text-sm text-gray-600 mb-2">請向老師索取（Apps Script 部署網址，結尾是 /exec）</p>
+        <input id="apiUrlInput" type="text" class="w-full p-2 border border-gray-300 rounded-md text-sm" placeholder="https://script.google.com/macros/s/....../exec">
+        <button onclick="saveApiUrl()" class="mt-2 bg-yellow-600 text-white font-bold py-2 px-4 rounded-md hover:bg-yellow-700">儲存並連線</button>
+      </div>
+
+      <!-- 分頁按鈕 -->
+      <div class="flex border-b mb-6">
+        <button id="tabStudentBtn" onclick="switchTab('student')" class="flex-1 py-3 font-bold text-blue-600 border-b-4 border-blue-600">🎤 學生練習</button>
+        <button id="tabTeacherBtn" onclick="switchTab('teacher')" class="flex-1 py-3 font-bold text-gray-400 border-b-4 border-transparent">⚙️ 老師設定</button>
+      </div>
+
+      <!-- ==================== 學生練習分頁 ==================== -->
+      <div id="tabStudent">
+        <div id="setupStatus" class="mb-4 p-3 rounded text-sm bg-gray-50 text-gray-500">正在檢查系統設定...</div>
+
+        <div class="mb-4">
+          <label class="block text-sm font-medium text-gray-700 mb-2">你的姓名</label>
+          <input id="studentName" type="text" class="w-full p-3 border border-gray-300 rounded-md" placeholder="請輸入姓名，例如：王小明">
+        </div>
+
+        <div class="mb-4">
+          <label class="block text-sm font-medium text-gray-700 mb-2">口頭解說（按下按鈕開始錄音，系統會自動轉成文字）</label>
+          <div class="flex items-center gap-3 mb-2">
+            <button id="micBtn" onclick="toggleRecording()" class="bg-red-500 text-white font-bold py-2 px-5 rounded-full flex items-center hover:bg-red-600">
+              🎤 <span id="micStatus" class="ml-2">開始錄音</span>
+            </button>
+            <span id="timerDisplay" class="text-lg font-mono text-gray-600">00:00</span>
+          </div>
+          <textarea id="studentText" rows="8" class="w-full p-3 border border-blue-300 rounded-md bg-blue-50" placeholder="錄音後文字會出現在這裡，也可以手動修改或貼上逐字稿..."></textarea>
+        </div>
+
+        <button id="submitBtn" onclick="submitData()" class="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-md hover:bg-blue-700">📊 送出評分</button>
+
+        <!-- 評分結果 -->
+        <div id="resultArea" class="mt-8 hidden">
+          <div class="text-center mb-6">
+            <p class="text-gray-500">本次得分</p>
+            <p id="totalScore" class="text-6xl font-extrabold text-blue-600">--</p>
+          </div>
+          <div class="space-y-3 mb-6" id="scoreBars"></div>
+          <div class="p-4 bg-green-50 border border-green-200 rounded-md mb-3">
+            <h3 class="font-bold text-green-800">👍 做得很好的地方</h3>
+            <p id="strengthsText" class="text-gray-700 mt-1 whitespace-pre-wrap"></p>
+          </div>
+          <div class="p-4 bg-orange-50 border border-orange-200 rounded-md mb-3">
+            <h3 class="font-bold text-orange-800">💡 可以更好的建議</h3>
+            <p id="suggestionsText" class="text-gray-700 mt-1 whitespace-pre-wrap"></p>
+          </div>
+          <div class="p-4 bg-red-50 border border-red-200 rounded-md">
+            <h3 class="font-bold text-red-800">📌 漏講的重點</h3>
+            <p id="missedText" class="text-gray-700 mt-1 whitespace-pre-wrap"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== 老師設定分頁 ==================== -->
+      <div id="tabTeacher" class="hidden">
+        <div id="loginArea" class="max-w-sm mx-auto text-center py-8">
+          <p class="text-gray-600 mb-3">請輸入老師通關密碼</p>
+          <input id="passcodeInput" type="password" class="w-full p-3 border border-gray-300 rounded-md text-center" placeholder="通關密碼">
+          <button onclick="teacherLogin()" class="mt-3 w-full bg-blue-600 text-white font-bold py-2 rounded-md hover:bg-blue-700">進入設定</button>
+          <p id="loginError" class="text-red-500 mt-2 hidden">密碼錯誤</p>
+        </div>
+
+        <div id="settingsArea" class="hidden space-y-6">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">1. 口說參考範本 <span id="refUpdated" class="text-xs text-gray-400"></span></label>
+            <textarea id="referenceText" rows="8" class="w-full p-3 border border-gray-300 rounded-md" placeholder="請貼上給學生的口說範本全文..."></textarea>
+            <button onclick="saveReference()" id="saveRefBtn" class="mt-2 bg-green-600 text-white font-bold py-2 px-6 rounded-md hover:bg-green-700">💾 儲存範本</button>
+          </div>
+
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">2. 上傳計畫書 PDF <span id="proposalInfo" class="text-xs text-gray-400"></span></label>
+            <input id="pdfFile" type="file" accept="application/pdf" class="block w-full text-sm text-gray-600 border border-gray-300 rounded-md p-2">
+            <button onclick="uploadPDF()" id="uploadBtn" class="mt-2 bg-green-600 text-white font-bold py-2 px-6 rounded-md hover:bg-green-700">📤 上傳並解析</button>
+            <p class="text-xs text-gray-400 mt-1">系統會自動讀取 PDF 全文作為評分依據（檔案請小於 15MB）</p>
+          </div>
+
+          <div class="p-4 bg-blue-50 rounded-md">
+            <p class="text-sm text-gray-700">📈 所有學生的評分記錄：<a id="sheetLink" href="#" target="_blank" class="text-blue-600 underline font-bold">開啟成績試算表</a></p>
+          </div>
+        </div>
+      </div>
+
+      <p id="statusMsg" class="text-center text-sm text-gray-500 mt-6"></p>
+    </div>
+
+    <script>
+      /* ---------- API 連線設定 ---------- */
+      function getApiUrl() {
+        return API_URL_PRESET || localStorage.getItem('gasApiUrl') || '';
+      }
+
+      function saveApiUrl() {
+        const url = document.getElementById('apiUrlInput').value.trim();
+        if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) {
+          alert('網址格式不正確，應該是 https://script.google.com/macros/s/......./exec');
+          return;
+        }
+        localStorage.setItem('gasApiUrl', url);
+        document.getElementById('apiSetup').classList.add('hidden');
+        loadSettings();
+      }
+
+      /* 呼叫後端 API 的共用函數 */
+      async function api(action, data) {
+        const url = getApiUrl();
+        if (!url) throw new Error('尚未設定系統網址。');
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // text/plain 可避開瀏覽器跨網域預檢
+          body: JSON.stringify(Object.assign({ action: action }, data || {}))
+        });
+        const j = await res.json();
+        if (j.error) throw new Error(j.error);
+        return j.result;
+      }
+
+      /* ---------- 分頁切換 ---------- */
+      function switchTab(tab) {
+        const isStudent = tab === 'student';
+        document.getElementById('tabStudent').classList.toggle('hidden', !isStudent);
+        document.getElementById('tabTeacher').classList.toggle('hidden', isStudent);
+        document.getElementById('tabStudentBtn').className = 'flex-1 py-3 font-bold border-b-4 ' + (isStudent ? 'text-blue-600 border-blue-600' : 'text-gray-400 border-transparent');
+        document.getElementById('tabTeacherBtn').className = 'flex-1 py-3 font-bold border-b-4 ' + (!isStudent ? 'text-blue-600 border-blue-600' : 'text-gray-400 border-transparent');
+      }
+
+      function setStatus(msg) { document.getElementById('statusMsg').innerText = msg || ''; }
+
+      /* ---------- 載入時檢查 ---------- */
+      window.onload = function() {
+        if (!getApiUrl()) {
+          document.getElementById('apiSetup').classList.remove('hidden');
+          document.getElementById('setupStatus').innerText = '請先在上方設定系統網址。';
+          return;
+        }
+        loadSettings();
+      };
+
+      async function loadSettings() {
+        const el = document.getElementById('setupStatus');
+        try {
+          const s = await api('getSettings', {});
+          if (s.hasReference && s.hasProposal) {
+            el.className = 'mb-4 p-3 rounded text-sm bg-green-50 text-green-700';
+            el.innerText = '✅ 系統已就緒（範本與計畫書都已設定），輸入姓名後就可以開始練習！';
+          } else {
+            el.className = 'mb-4 p-3 rounded text-sm bg-yellow-50 text-yellow-700';
+            el.innerText = '⚠️ 老師還沒完成設定：' +
+              (s.hasReference ? '' : '缺少口說範本 ') +
+              (s.hasProposal ? '' : '缺少計畫書');
+          }
+        } catch (e) {
+          el.className = 'mb-4 p-3 rounded text-sm bg-red-50 text-red-700';
+          el.innerText = '❌ 無法連線到系統：' + e.message + '（請確認網址正確、且已部署為「任何人」可存取）';
+        }
+      }
+
+      /* ---------- 語音辨識 ---------- */
+      let recognition = null, isRecording = false, finalTranscript = '';
+      let recordSeconds = 0, timerInterval = null;
+
+      if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        recognition = new SR();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = 'cmn-Hant-TW';
+
+        recognition.onresult = function(event) {
+          let interim = '';
+          for (let i = event.resultIndex; i < event.results.length; ++i) {
+            if (event.results[i].isFinal) finalTranscript += event.results[i][0].transcript;
+            else interim += event.results[i][0].transcript;
+          }
+          document.getElementById('studentText').value = finalTranscript + interim;
+        };
+        recognition.onerror = function(event) {
+          if (event.error === 'not-allowed') {
+            alert('麥克風權限被封鎖。請點擊網址列左邊的鎖頭/設定圖示，把「麥克風」改為允許，然後重新整理網頁。');
+          } else if (event.error === 'no-speech') {
+            return; // 沒偵測到說話，讓 onend 自動重啟
+          }
+          stopRecording();
+        };
+        recognition.onend = function() {
+          if (isRecording) { try { recognition.start(); } catch (e) {} }
+        };
+      }
+
+      function toggleRecording() {
+        if (!recognition) {
+          alert('您的瀏覽器不支援語音辨識，請使用電腦版 Chrome 或 Edge 瀏覽器。');
+          return;
+        }
+        isRecording ? stopRecording() : startRecording();
+      }
+
+      function startRecording() {
+        isRecording = true;
+        finalTranscript = document.getElementById('studentText').value;
+        try { recognition.start(); } catch (e) {}
+        recordSeconds = 0;
+        timerInterval = setInterval(function() {
+          recordSeconds++;
+          const m = String(Math.floor(recordSeconds / 60)).padStart(2, '0');
+          const s = String(recordSeconds % 60).padStart(2, '0');
+          document.getElementById('timerDisplay').innerText = m + ':' + s;
+        }, 1000);
+        const btn = document.getElementById('micBtn');
+        btn.classList.remove('bg-red-500', 'hover:bg-red-600');
+        btn.classList.add('bg-green-500', 'hover:bg-green-600', 'animate-pulse');
+        document.getElementById('micStatus').innerText = '錄音中...（點擊停止）';
+      }
+
+      function stopRecording() {
+        isRecording = false;
+        if (recognition) recognition.stop();
+        clearInterval(timerInterval);
+        const btn = document.getElementById('micBtn');
+        btn.classList.remove('bg-green-500', 'hover:bg-green-600', 'animate-pulse');
+        btn.classList.add('bg-red-500', 'hover:bg-red-600');
+        document.getElementById('micStatus').innerText = '開始錄音';
+      }
+
+      /* ---------- 送出評分 ---------- */
+      async function submitData() {
+        if (isRecording) stopRecording();
+        const name = document.getElementById('studentName').value;
+        const text = document.getElementById('studentText').value;
+        if (!text.trim()) { alert('請先錄音或輸入解說內容！'); return; }
+
+        const btn = document.getElementById('submitBtn');
+        btn.innerText = '⏳ AI 評分中，請稍候...';
+        btn.disabled = true;
+        btn.classList.add('opacity-50');
+
+        try {
+          const r = await api('evaluate', { name: name, text: text, duration: recordSeconds });
+          showResult(r);
+        } catch (e) {
+          alert('發生錯誤：' + e.message);
+        } finally {
+          btn.innerText = '📊 送出評分';
+          btn.disabled = false;
+          btn.classList.remove('opacity-50');
+        }
+      }
+
+      function showResult(r) {
+        document.getElementById('totalScore').innerText = r.total;
+        const items = [
+          { label: '內容正確性', score: r.scores.content, max: 30, color: 'bg-blue-500' },
+          { label: '邏輯條理',   score: r.scores.logic, max: 25, color: 'bg-green-500' },
+          { label: '完整度',     score: r.scores.completeness, max: 25, color: 'bg-purple-500' },
+          { label: '口語表達',   score: r.scores.fluency, max: 20, color: 'bg-orange-500' }
+        ];
+        document.getElementById('scoreBars').innerHTML = items.map(function(it) {
+          const pct = Math.round(it.score / it.max * 100);
+          return '<div>' +
+            '<div class="flex justify-between text-sm font-medium text-gray-700"><span>' + it.label +
+            '</span><span>' + it.score + ' / ' + it.max + '</span></div>' +
+            '<div class="w-full bg-gray-200 rounded-full h-3 mt-1"><div class="' + it.color +
+            ' h-3 rounded-full" style="width:' + pct + '%"></div></div></div>';
+        }).join('');
+        document.getElementById('strengthsText').innerText = r.strengths;
+        document.getElementById('suggestionsText').innerText = r.suggestions;
+        document.getElementById('missedText').innerText = r.missedPoints || '無';
+        document.getElementById('resultArea').classList.remove('hidden');
+        document.getElementById('resultArea').scrollIntoView({ behavior: 'smooth' });
+      }
+
+      /* ---------- 老師設定 ---------- */
+      let teacherPass = '';
+
+      async function teacherLogin() {
+        const pass = document.getElementById('passcodeInput').value;
+        setStatus('驗證中...');
+        try {
+          const s = await api('getSettings', { passcode: pass });
+          setStatus('');
+          if (!s.isTeacher) {
+            document.getElementById('loginError').classList.remove('hidden');
+            return;
+          }
+          teacherPass = pass;
+          document.getElementById('loginError').classList.add('hidden');
+          document.getElementById('loginArea').classList.add('hidden');
+          document.getElementById('settingsArea').classList.remove('hidden');
+          renderSettings(s);
+        } catch (e) {
+          setStatus('');
+          alert('錯誤：' + e.message);
+        }
+      }
+
+      function renderSettings(s) {
+        if (s.referenceText) document.getElementById('referenceText').value = s.referenceText;
+        document.getElementById('refUpdated').innerText = s.referenceUpdated ? '（上次更新：' + s.referenceUpdated + '）' : '（尚未設定）';
+        document.getElementById('proposalInfo').innerText = s.hasProposal
+          ? '（目前：' + s.proposalFilename + '，' + s.proposalLength + ' 字，' + s.proposalUpdated + '）'
+          : '（尚未上傳）';
+        if (s.sheetUrl) document.getElementById('sheetLink').href = s.sheetUrl;
+      }
+
+      async function saveReference() {
+        const text = document.getElementById('referenceText').value;
+        if (!text.trim()) { alert('範本內容是空的！'); return; }
+        const btn = document.getElementById('saveRefBtn');
+        btn.innerText = '儲存中...'; btn.disabled = true;
+        try {
+          const s = await api('saveReference', { passcode: teacherPass, text: text });
+          renderSettings(s);
+          alert('✅ 範本已儲存！');
+        } catch (e) {
+          alert('儲存失敗：' + e.message);
+        } finally {
+          btn.innerText = '💾 儲存範本'; btn.disabled = false;
+        }
+      }
+
+      function uploadPDF() {
+        const fileInput = document.getElementById('pdfFile');
+        if (!fileInput.files.length) { alert('請先選擇 PDF 檔案！'); return; }
+        const file = fileInput.files[0];
+        if (file.size > 15 * 1024 * 1024) { alert('檔案超過 15MB，請壓縮後再上傳。'); return; }
+
+        const btn = document.getElementById('uploadBtn');
+        btn.innerText = '⏳ 上傳解析中（約需30秒）...'; btn.disabled = true;
+
+        const reader = new FileReader();
+        reader.onload = async function(e) {
+          const base64 = e.target.result.split(',')[1];
+          try {
+            const s = await api('uploadProposalPDF', { passcode: teacherPass, data: base64, filename: file.name });
+            renderSettings(s);
+            alert('✅ 計畫書已上傳並解析完成，共 ' + s.proposalLength + ' 字！');
+          } catch (err) {
+            alert('上傳失敗：' + err.message);
+          } finally {
+            btn.innerText = '📤 上傳並解析'; btn.disabled = false;
+          }
+        };
+        reader.readAsDataURL(file);
+      }
+    </script>
+  </body>
+</html>
